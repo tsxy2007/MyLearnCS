@@ -1,0 +1,67 @@
+// ===================================================================
+// 文件: NeighborhoodBlur.usf
+// 说明: UE5 计算着色器 - 3x3 邻接搜索优化示例（盒式模糊）
+// 用法: 在 C++ 中用 FNeighborhoodBlurCS 调度
+// ===================================================================
+
+#include "/Engine/Private/Common.ush"
+
+// ---- 可调常量 -----------------------------------------------
+//#define GROUP_SIZE_X 16
+//#define GROUP_SIZE_Y 16
+//#define RADIUS       1
+#define KERNEL_SIZE  (2 * RADIUS + 1)
+
+// 共享内存尺寸（包含光环）
+#define CACHE_SIZE_X (GROUP_SIZE_X + RADIUS * 2)
+#define CACHE_SIZE_Y (GROUP_SIZE_Y + RADIUS * 2)
+// 插入 padding 消除 bank conflict
+#define CACHE_PADDED_X (CACHE_SIZE_X + 1)
+
+// ---- 输入输出资源 -------------------------------------------
+Texture2D InputTexture; // t0
+RWTexture2D<float3> OutputTexture; // u0
+
+// ---- 着色器参数（对应 C++ 端的 FParameters）--------------------
+uint2 g_TextureDim; // 纹理宽高
+float g_InvKernelSize; // 1.0 / (KERNEL_SIZE * KERNEL_SIZE) 用于归一化
+
+// ---- 线程组共享内存 -----------------------------------------
+groupshared float3 s_Cache[CACHE_SIZE_X][CACHE_SIZE_Y];
+
+// ===================================================================
+// 主计算入口
+// ===================================================================
+[numthreads(GROUP_SIZE_X, GROUP_SIZE_Y, 1)]
+void MainCS(
+    uint3 DispatchThreadId : SV_DispatchThreadID,
+    uint3 GroupId : SV_GroupID,
+    uint3 GroupThreadId : SV_GroupThreadID,
+    uint GroupIndex : SV_GroupIndex)
+{
+    uint width, height;
+    InputTexture.GetDimensions(width, height);
+    
+    uint outwidth, outheight;
+    OutputTexture.GetDimensions(outwidth, outheight);
+#if 0
+    for (int i = 0; i < outwidth * outheight; i++)
+    {
+        uint u = DispatchThreadId.x * width / outwidth;
+        uint v = DispatchThreadId.y * height / outheight;
+        uint2 tuv = uint2(u, v);
+        s_Cache[u][v] = InputTexture[tuv].rgb;
+    }
+    GroupMemoryBarrierWithGroupSync(); // 确保所有线程加载完毕
+    
+    uint u = DispatchThreadId.x;
+    uint v = DispatchThreadId.y;
+    OutputTexture[DispatchThreadId.xy] = s_Cache[u][v];
+#else 
+    uint u = DispatchThreadId.x * width / outwidth;
+    uint v = DispatchThreadId.y * height / outheight;
+    uint2 tuv = uint2(u, v);
+    
+    OutputTexture[DispatchThreadId.xy] = InputTexture[tuv];
+#endif
+}

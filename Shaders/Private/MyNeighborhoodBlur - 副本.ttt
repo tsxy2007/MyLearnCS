@@ -1,0 +1,96 @@
+// ===================================================================
+// 文件: NeighborhoodBlur.usf
+// 说明: UE5 计算着色器 - 3x3 邻接搜索优化示例（盒式模糊）
+// 用法: 在 C++ 中用 FNeighborhoodBlurCS 调度
+// ===================================================================
+
+#include "/Engine/Private/Common.ush"
+
+// ---- 可调常量 -----------------------------------------------
+//#define GROUP_SIZE_X 16
+//#define GROUP_SIZE_Y 16
+//#define RADIUS       1
+#define KERNEL_SIZE  (2 * RADIUS + 1)
+
+// 共享内存尺寸（包含光环）
+#define CACHE_SIZE_X (GROUP_SIZE_X + 2 * RADIUS)
+#define CACHE_SIZE_Y (GROUP_SIZE_Y + 2 * RADIUS)
+// 插入 padding 消除 bank conflict
+#define CACHE_PADDED_X (CACHE_SIZE_X + 1)
+
+// ---- 输入输出资源 -------------------------------------------
+Texture2D InputTexture; // t0
+RWTexture2D<float3> OutputTexture; // u0
+
+// ---- 着色器参数（对应 C++ 端的 FParameters）--------------------
+uint2 g_TextureDim; // 纹理宽高
+float g_InvKernelSize; // 1.0 / (KERNEL_SIZE * KERNEL_SIZE) 用于归一化
+
+// ---- 线程组共享内存 -----------------------------------------
+//groupshared float4 s_Cache[CACHE_SIZE_Y][CACHE_PADDED_X];
+
+// ===================================================================
+// 主计算入口
+// ===================================================================
+[numthreads(GROUP_SIZE_X, GROUP_SIZE_Y, 1)]
+void MainCS(
+    uint3 DispatchThreadId : SV_DispatchThreadID,
+    uint3 GroupId : SV_GroupID,
+    uint3 GroupThreadId : SV_GroupThreadID,
+    uint GroupIndex : SV_GroupIndex)
+{
+    // ----------------------------------------------------------
+    // 阶段 1: 线性加载邻域像素到共享内存（包括光环区域）
+    // ----------------------------------------------------------
+    int2 GroupOrigin = int2(GroupId.xy) * int2(GROUP_SIZE_X, GROUP_SIZE_Y) - RADIUS;
+
+    const int TotalLoadPixels = CACHE_SIZE_X * CACHE_SIZE_Y;
+
+    /*
+    // 线性循环，每个线程可能加载多个像素（线程数少于总加载像素数）
+    [loop]
+    for (int LinearIdx = GroupIndex; LinearIdx < TotalLoadPixels; LinearIdx += GROUP_SIZE_X * GROUP_SIZE_Y)
+    {
+        int2 Offset = int2(LinearIdx % CACHE_SIZE_X,
+                           LinearIdx / CACHE_SIZE_X);
+
+        int2 GlobalPos = GroupOrigin + Offset;
+
+        // 算术钳位到边缘（避免分支）
+        GlobalPos = clamp(GlobalPos, int2(0, 0), int2(g_TextureDim) - 1);
+
+        // 加载并存入共享内存（注意 padding 宽度）
+        s_Cache[Offset.y][Offset.x] = InputTexture.Load(int3(GlobalPos, 0));
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+    */
+    // ----------------------------------------------------------
+    // 阶段 2: 邻接搜索并输出
+    // ----------------------------------------------------------
+    int2 OutputPixel = int2(GroupId.xy) * int2(GROUP_SIZE_X, GROUP_SIZE_Y) + int2(GroupThreadId.xy);
+
+    // 边界检查（处理非整数倍尺寸）
+    if (OutputPixel.x >= g_TextureDim.x || OutputPixel.y >= g_TextureDim.y)
+        return;
+
+    int2 SMCenter = int2(GroupThreadId.xy) + RADIUS;
+
+    float4 Sum = 1.0f;
+
+    /*
+    // 3x3 邻域循环（完全展开）
+    [unroll]
+    for (int dy = -RADIUS; dy <= RADIUS; ++dy)
+    {
+        [unroll]
+        for (int dx = -RADIUS; dx <= RADIUS; ++dx)
+        {
+            Sum += s_Cache[SMCenter.y + dy][SMCenter.x + dx];
+        }
+    }
+    */
+    float4 Result = Sum * g_InvKernelSize;
+    OutputTexture[OutputPixel] = Result; 
+    OutputTexture[DispatchThreadId.xy] = Sum;
+}

@@ -1,0 +1,65 @@
+// =====================================================================
+// MyGaussianBlur.usf
+// 分离式高斯模糊：MainHorizCS 横向 1D，MainVertCS 纵向 1D
+// 宏由 C++ FGaussianBlurCS::ModifyCompilationEnvironment 注入：
+//   THREADGROUP_SIZE_X / THREADGROUP_SIZE_Y / BLUR_RADIUS / BLUR_SIGMA
+// =====================================================================
+
+#include "/Engine/Public/Platform.ush"
+
+Texture2D<float4>     InputTexture;
+RWTexture2D<float4>   OutputTexture;
+uint2                 TextureSize;
+
+
+#define N 256
+#define CacheSize  (N + 2 * BLUR_RADIUS);
+groupshared float4 gCache[CacheSize];
+
+float Gauss(int x)
+{
+    return exp(-(x * x) / (2.0f * BLUR_SIGMA * BLUR_SIGMA));
+}
+
+[numthreads(THREADGROUP_SIZE_X, THREADGROUP_SIZE_Y, 1)]
+void MainHorizCS(uint3 groupThreadID : SV_GroupThreadID,
+                 uint3 DTid : SV_DispatchThreadID)
+{
+    if (any(DTid.xy >= TextureSize)) return;
+
+    float4 Sum  = 0;
+    float  WSum = 0;
+
+    [unroll]
+    for (int i = -BLUR_RADIUS; i <= BLUR_RADIUS; ++i)
+    {
+        int  X   = clamp((int)DTid.x + i, 0, (int)TextureSize.x - 1);
+        int2 Pos = int2(X, DTid.y);
+        float W  = Gauss(i);
+        Sum  += InputTexture.Load(int3(Pos, 0)) * W;
+        WSum += W;
+    }
+
+    OutputTexture[DTid.xy] = Sum / WSum;
+}
+
+[numthreads(THREADGROUP_SIZE_X, THREADGROUP_SIZE_Y, 1)]
+void MainVertCS(uint3 DTid : SV_DispatchThreadID)
+{
+    if (any(DTid.xy >= TextureSize)) return;
+
+    float4 Sum  = 0;
+    float  WSum = 0;
+
+    [unroll]
+    for (int i = -BLUR_RADIUS; i <= BLUR_RADIUS; ++i)
+    {
+        int  Y   = clamp((int)DTid.y + i, 0, (int)TextureSize.y - 1);
+        int2 Pos = int2(DTid.x, Y);
+        float W  = Gauss(i);
+        Sum  += InputTexture.Load(int3(Pos, 0)) * W;
+        WSum += W;
+    }
+
+    OutputTexture[DTid.xy] = Sum / WSum;
+}

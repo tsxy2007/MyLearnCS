@@ -1,0 +1,103 @@
+// ===================================================================
+// 文件: NeighborhoodBlur.usf
+// 说明: UE5 计算着色器 - 3x3 邻接搜索优化示例（盒式模糊）
+// 用法: 在 C++ 中用 FNeighborhoodBlurCS 调度
+// ===================================================================
+
+#include "/Engine/Public/Platform.ush"
+
+#define GROUP_SIZE_X 8
+#define GROUP_SIXE_Y 8
+
+//输入纹理和输出UAV
+Texture2D <float4> InputTexture;
+RWTexture2D<float4> OutputTexture;
+
+// 高斯模糊核权重（3x3）
+static const float widgets[5] = { 0.0625, 0.125, 0.25, 0.125, 0.0625 };
+static const int BlurRadius = 2; // 模糊半径
+
+
+// ===================================================================
+// 水平计算入口
+// ===================================================================
+[numthreads(GROUP_SIZE_X, GROUP_SIZE_Y, 1)]
+void MainHorizCS(
+    uint3 DispatchThreadId : SV_DispatchThreadID,
+    uint3 GroupId : SV_GroupID,
+    uint3 GroupThreadId : SV_GroupThreadID,
+    uint GroupIndex : SV_GroupIndex)
+{
+    // 计算当前线程处理的像素坐标
+    uint2 PixelPos = DispatchThreadId.xy;
+    float2 InvTextureSize;
+    
+    InputTexture.GetDimensions(InvTextureSize.x, InvTextureSize.y);
+    InvTextureSize = 1.0 / InvTextureSize;
+    
+    if (PixelPos.x >= InvTextureSize.x || PixelPos.y >= InvTextureSize.y)
+    {
+        return; // 超出纹理范围，直接返回
+    }
+    
+    float4 BlurredColor = float4(0, 0, 0, 0);
+    float WeightSum = 0.0;
+    
+    // 水平模糊
+    for (int i = -BlurRadius; i <= BlurRadius; ++i)
+    {
+        int SampleX = clamp(int(PixelPos.x) + i, 0, int(InvTextureSize.x) - 1);
+        // 从输入纹理中采样颜色
+        SampleX = clamp(SampleX, 0, int(InvTextureSize.x) - 1);
+        float Weight = widgets[i + BlurRadius];
+        BlurredColor += InputTexture.Load(int3(SampleX, PixelPos.y, 0)) * Weight;
+        WeightSum += Weight;
+    }
+    
+    // 归一化颜色
+    OutputTexture[PixelPos] = BlurredColor / WeightSum;
+
+
+}
+
+// ===================================================================
+// 水平计算入口
+// ===================================================================
+[numthreads(GROUP_SIZE_X, GROUP_SIZE_Y, 1)]
+void MainVertCS(
+    uint3 DispatchThreadId : SV_DispatchThreadID,
+    uint3 GroupId : SV_GroupID,
+    uint3 GroupThreadId : SV_GroupThreadID,
+    uint GroupIndex : SV_GroupIndex)
+{
+    // 计算当前线程处理的像素坐标
+    uint2 PixelPos = DispatchThreadId.xy;
+    float2 InvTextureSize;
+    
+    InputTexture.GetDimensions(InvTextureSize.x, InvTextureSize.y);
+    InvTextureSize = 1.0 / InvTextureSize;
+    
+    if (PixelPos.x >= InvTextureSize.x || PixelPos.y >= InvTextureSize.y)
+    {
+        return; // 超出纹理范围，直接返回
+    }
+    
+    float4 BlurredColor = float4(0, 0, 0, 0);
+    float WeightSum = 0.0;
+    
+    // 水平模糊
+    for (int i = -BlurRadius; i <= BlurRadius; ++i)
+    {
+        int SampleY = clamp(int(PixelPos.y) + i, 0, int(InvTextureSize.y) - 1);
+        // 从输入纹理中采样颜色
+        SampleY = clamp(SampleY, 0, int(InvTextureSize.y) - 1);
+        float Weight = widgets[i + BlurRadius];
+        BlurredColor += InputTexture.Load(int3(PixelPos.x, SampleY, 0)) * Weight;
+        WeightSum += Weight;
+    }
+    
+    // 归一化颜色
+    OutputTexture[PixelPos] = BlurredColor / WeightSum;
+
+
+}
