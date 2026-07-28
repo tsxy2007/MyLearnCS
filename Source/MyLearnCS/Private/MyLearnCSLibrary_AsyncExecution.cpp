@@ -107,7 +107,7 @@ void FMyLearnCSInterface::DispatchRenderThread(FRHICommandListImmediate& RHICmdL
 		SCOPE_CYCLE_COUNTER(STAT_MyLearnCS_Execute);
 		
 		// GPU性能统计声明
-		DECLARE_GPU_STAT(MyLearnCS)
+		DECLARE_GPU_STAT(MyLearnCS);
 		
 		// RDG事件作用域：在RenderDoc/PIX中显示为命名的GPU事件
 		RDG_EVENT_SCOPE(GraphBuilder, "MyLearnCS");

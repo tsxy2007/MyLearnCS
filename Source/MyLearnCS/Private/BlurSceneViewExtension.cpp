@@ -38,6 +38,20 @@ void FBlurSceneViewExtension::SubscribeToPostProcessingPass(
     InOutPassCallbacks.Add(FAfterPassCallbackDelegate::CreateRaw(
         this, &FBlurSceneViewExtension::AfterTonemap_RT));
 }
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >=5
+void FBlurSceneViewExtension::SubscribeToPostProcessingPass(EPostProcessingPass Pass, const FSceneView& InView, FPostProcessingPassDelegateArray& InOutPassCallbacks, bool bIsPassEnabled)
+{
+    UE_LOG(LogBlurSVE, Verbose, TEXT("[Diag] Subscribe Pass=%d Enabled=%d"), (int32)Pass, bIsPassEnabled ? 1 : 0);
+
+    if (!bIsPassEnabled) return;
+    if (Pass != EPostProcessingPass::Tonemap) return;
+
+    UE_LOG(LogBlurSVE, Display, TEXT("[Diag] Subscribed to Tonemap AfterPass"));
+
+    InOutPassCallbacks.Add(FAfterPassCallbackDelegate::CreateRaw(
+        this, &FBlurSceneViewExtension::AfterTonemap_RT));
+}
+#endif
 
 void FBlurSceneViewExtension::PrePostProcessPass_RenderThread(
     FRDGBuilder& GraphBuilder,
@@ -73,7 +87,11 @@ FScreenPassTexture FBlurSceneViewExtension::AddBlurPass(
     const FSceneView& View,
     const FPostProcessMaterialInputs& Inputs)
 {
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION <= 4
     const FScreenPassTexture SceneColor = Inputs.GetInput(EPostProcessMaterialInput::SceneColor);
+#else
+    const FScreenPassTexture SceneColor = FScreenPassTexture::CopyFromSlice(GraphBuilder, Inputs.GetInput(EPostProcessMaterialInput::SceneColor));
+#endif
     check(SceneColor.IsValid());
 
     // 当 CVar 关闭时，直接透传原始画面，不做模糊

@@ -24,6 +24,9 @@ public:
         EPostProcessingPass Pass,
         FAfterPassCallbackDelegateArray& InOutPassCallbacks,
         bool bIsPassEnabled) override;
+#if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >=5
+    virtual void SubscribeToPostProcessingPass(EPostProcessingPass Pass, const FSceneView& InView, FPostProcessingPassDelegateArray& InOutPassCallbacks, bool bIsPassEnabled) override;
+#endif
     virtual void PrePostProcessPass_RenderThread(
         FRDGBuilder& GraphBuilder,
         const FSceneView& View,

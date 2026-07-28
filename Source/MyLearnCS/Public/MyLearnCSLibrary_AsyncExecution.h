@@ -156,10 +156,10 @@ public:
 	
 public:
 	UPROPERTY()
-	UTextureRenderTarget2D* RT;    ///< 渲染目标，Compute Shader输出目标
+	TObjectPtr<UTextureRenderTarget2D> RT;    ///< 渲染目标，Compute Shader输出目标
 
 	UPROPERTY()
-	UTexture2D* InputTexture;      ///< 输入纹理，Compute Shader读取源
+	TObjectPtr<UTexture2D> InputTexture;      ///< 输入纹理，Compute Shader读取源
 
 	UPROPERTY()
 	float Seed;                    ///< 随机种子，控制图案生成

@@ -110,10 +110,10 @@ public:
 	}
 public:
 	UPROPERTY()
-	UTexture2D* InputTexture;
+	TObjectPtr<UTexture2D> InputTexture;
 
 	UPROPERTY()
-	UTextureRenderTarget2D* RT;
+	TObjectPtr<UTextureRenderTarget2D> RT;
 
 	UPROPERTY()
 	float g_InvKernelSize;
